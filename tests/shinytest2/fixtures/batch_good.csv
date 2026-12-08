@@ -1,0 +1,5 @@
+"id","limit_bal","sex","education","marriage","age","pay_1","pay_2","pay_3","pay_4","pay_5","pay_6","bill_amt1","bill_amt2","bill_amt3","bill_amt4","bill_amt5","bill_amt6","pay_amt1","pay_amt2","pay_amt3","pay_amt4","pay_amt5","pay_amt6"
+1,50000,"female","university","single",28,2,2,0,0,0,0,48000,47000,46000,30000,29000,28000,0,1500,1500,1000,1000,1000
+2,200000,"male","graduate_school","married",45,-1,-1,-1,-1,-2,-2,3200,2100,0,0,0,0,3200,2100,0,0,0,0
+3,20000,"female","university","single",23,2,2,0,0,0,0,48000,47000,46000,30000,29000,28000,0,1500,1500,1000,1000,1000
+4,360000,"male","graduate_school","married",61,-1,-1,-1,-1,-2,-2,3200,2100,0,0,0,0,3200,2100,0,0,0,0

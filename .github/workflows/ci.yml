@@ -1,0 +1,70 @@
+# Lint, test and build the Docker image on every push (and on pull requests).
+#
+# The pipeline artefacts (data/, models/) are not in git, so:
+# - unit and module tests use synthetic fixtures and run in full;
+# - the shinytest2 end-to-end tests in tests/shinytest2 need a trained model
+#   and are run locally after targets::tar_make();
+# - the Docker job checks that the image builds (system libraries, renv
+#   restore, package install) using empty artefact folders. Build the image
+#   you deploy locally, after running the pipeline.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    env:
+      NOT_CRAN: "true"
+      CREDITRISK_WORKERS: "2"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: "4.6.2"
+          use-public-rspm: true
+
+      - uses: r-lib/actions/setup-renv@v2
+
+      - name: Lint
+        run: |
+          lints <- lintr::lint_dir(".")
+          print(lints)
+          if (length(lints) > 0L) quit(status = 1L)
+        shell: Rscript {0}
+
+      - name: Unit and module tests
+        run: |
+          pkgload::load_all(quiet = TRUE)
+          testthat::test_dir("tests/testthat", reporter = "summary", stop_on_failure = TRUE)
+        shell: Rscript {0}
+
+  docker-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create placeholder artefact folders
+        run: mkdir -p data models
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build image (not pushed)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: false
+          tags: creditriskshiny:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

@@ -1,0 +1,8 @@
+/* Small layout tweaks on top of the bslib theme. */
+.bslib-value-box .value-box-value { font-size: 1.6rem; }
+.decision-badge { font-size: 1.1rem; padding: 0.4rem 0.8rem; }
+.error-list { margin: 0; padding-left: 1.2rem; }
+.muted-note { color: var(--bs-secondary-color); font-size: 0.9rem; }
+.confusion-table td, .confusion-table th { text-align: center; padding: 0.5rem 0.75rem; }
+.confusion-table .cm-good { background: rgba(37, 125, 224, 0.15); }
+.confusion-table .cm-bad { background: rgba(244, 114, 48, 0.18); }

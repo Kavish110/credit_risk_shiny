@@ -1,0 +1,18 @@
+# Send only what the image needs: the package source, the lockfile and the
+# pipeline artefacts the app serves. Everything else is ignored.
+*
+!DESCRIPTION
+!NAMESPACE
+!LICENSE
+!renv.lock
+!R/
+!inst/
+!MODEL_CARD.md
+!models/
+!data/train.parquet
+!data/oof_predictions.parquet
+!data/test_predictions.parquet
+!data/explain_importance.parquet
+!data/explain_pdp.parquet
+!reports/eda.html
+!reports/data_validation.html

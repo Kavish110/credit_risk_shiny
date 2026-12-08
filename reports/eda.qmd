@@ -1,0 +1,285 @@
+---
+title: "Exploratory analysis: credit card default"
+subtitle: "UCI Default of Credit Card Clients, training split only"
+date: today
+format:
+  html:
+    theme: cosmo
+    toc: true
+    toc-depth: 2
+    code-fold: true
+    code-summary: "Show code"
+    embed-resources: true
+    fig-width: 8
+    fig-height: 4.5
+    fig-dpi: 110
+execute:
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: setup
+pkgload::load_all(here::here(), quiet = TRUE, export_all = TRUE)
+library(ggplot2)
+
+# tar_read() makes the report a dependent of the train_file target, so
+# targets::tar_make() re-renders it whenever the training data changes.
+train <- arrow::read_parquet(targets::tar_read(train_file, store = here::here("_targets")))
+n_train <- nrow(train)
+overall_rate <- mean(train$default_next_month)
+pay_cols <- paste0("pay_", 1:6)
+bill_cols <- paste0("bill_amt", 1:6)
+pay_amt_cols <- paste0("pay_amt", 1:6)
+```
+
+## Scope
+
+This report explores the **training split only** (`r format(n_train, big.mark = ",")`
+clients, 80% of the data). The 20% test split is held back for the final model
+evaluation, so nothing seen here can leak into the reported test metrics.
+
+Each row is one credit card client in Taiwan (April to September 2005). Month 1
+is September 2005, the month just before the outcome; month 6 is April 2005.
+The target, `default_next_month`, is 1 if the client defaulted on the October
+2005 payment.
+
+## Target balance
+
+```{r}
+#| label: target-balance
+#| fig-height: 2.4
+balance <- default_rate_by(
+  dplyr::mutate(train, all = "All clients"), "all"
+)
+tibble::tibble(
+  outcome = c("No default", "Default"),
+  clients = c(n_train - balance$defaults, balance$defaults),
+  share = c(1 - overall_rate, overall_rate)
+) |>
+  gt::gt() |>
+  gt::fmt_integer(clients) |>
+  gt::fmt_percent(share, decimals = 1) |>
+  gt::cols_label(outcome = "Outcome", clients = "Clients", share = "Share")
+```
+
+`r fmt_pct(overall_rate)` of clients default. The classes are imbalanced but not
+extremely so. Accuracy would be a misleading metric (predicting "no default" for
+everyone scores `r fmt_pct(1 - overall_rate)`), so models are judged on ROC AUC,
+PR AUC and Brier score, and the cross validation folds are stratified on the
+target.
+
+## Key numeric features
+
+```{r}
+#| label: numeric-summary
+numeric_summary <- function(v) {
+  x <- train[[v]]
+  tibble::tibble(
+    feature = v, min = min(x), median = stats::median(x), mean = mean(x),
+    p99 = stats::quantile(x, 0.99), max = max(x),
+    zero = mean(x == 0), negative = mean(x < 0)
+  )
+}
+summary_cols <- c("limit_bal", "age", "bill_amt1", "bill_amt6", "pay_amt1", "pay_amt6")
+purrr::map(summary_cols, numeric_summary) |>
+  purrr::list_rbind() |>
+  gt::gt() |>
+  gt::fmt_number(c(min, median, mean, p99, max), decimals = 0) |>
+  gt::fmt_percent(c(zero, negative), decimals = 1) |>
+  gt::cols_label(
+    feature = "Feature", min = "Min", median = "Median", mean = "Mean",
+    p99 = "99th pct", max = "Max", zero = "Share = 0", negative = "Share < 0"
+  )
+```
+
+```{r}
+#| label: dist-limit-age
+#| fig-height: 3.6
+#| layout-ncol: 2
+plot_numeric_by_target(train, "limit_bal", "Credit limit (NT$)") +
+  ggtitle("Credit limit")
+plot_numeric_by_target(train, "age", "Age (years)") +
+  ggtitle("Age")
+```
+
+```{r}
+#| label: dist-amounts
+#| fig-height: 3.6
+#| layout-ncol: 2
+plot_numeric_by_target(
+  train, "bill_amt1", "Bill amount, month 1 (NT$, log scale)",
+  log_scale = TRUE
+) +
+  ggtitle("Latest bill amount")
+plot_numeric_by_target(
+  train, "pay_amt1", "Payment amount, month 1 (NT$, log scale)",
+  log_scale = TRUE
+) +
+  ggtitle("Latest payment amount")
+```
+
+Bill and payment amounts are very right skewed (the 99th percentile is several
+times the median), contain many exact zeros, and bills can be negative when a
+client has a credit balance. Defaulters cluster at lower credit limits and make
+smaller payments.
+
+## Default rate by category
+
+```{r}
+#| label: rate-demographics
+#| fig-height: 3.4
+#| layout-ncol: 3
+plot_default_rate(train, "sex", "Sex") + ggtitle("By sex")
+plot_default_rate(train, "education", "Education") + ggtitle("By education") +
+  theme(axis.text.x = element_text(angle = 20, hjust = 1))
+plot_default_rate(train, "marriage", "Marital status") + ggtitle("By marital status")
+```
+
+```{r}
+#| label: rate-age-limit
+#| fig-height: 3.4
+#| layout-ncol: 2
+train_bands <- dplyr::mutate(
+  train,
+  age_band = cut(age, c(20, 25, 30, 35, 40, 50, 60, 80), right = TRUE),
+  limit_quintile = factor(dplyr::ntile(limit_bal, 5), labels = paste0("Q", 1:5))
+)
+plot_default_rate(train_bands, "age_band", "Age band") + ggtitle("By age band")
+plot_default_rate(train_bands, "limit_quintile", "Credit limit quintile (Q1 lowest)") +
+  ggtitle("By credit limit quintile")
+```
+
+### Repayment status
+
+Repayment status codes: -2 = no balance to pay, -1 = paid in full, 0 = revolving
+credit with the minimum paid, 1 to 8 = months of payment delay.
+
+```{r}
+#| label: rate-pay-status
+#| fig-height: 3.6
+#| layout-ncol: 2
+plot_default_rate(train, "pay_1", "Repayment status, month 1", min_n = 30) +
+  ggtitle("By latest repayment status")
+plot_default_rate(train, "pay_6", "Repayment status, month 6", min_n = 30) +
+  ggtitle("By oldest repayment status")
+```
+
+```{r}
+#| label: rate-n-delayed
+#| fig-height: 3.4
+train_delay <- dplyr::mutate(
+  train,
+  months_delayed = factor(rowSums(dplyr::across(dplyr::all_of(pay_cols)) >= 1))
+)
+plot_default_rate(
+  train_delay, "months_delayed", "Number of the last 6 months with a payment delay"
+) +
+  ggtitle("Default rate rises steadily with the number of late months")
+```
+
+## Correlation structure
+
+```{r}
+#| label: corr-bill-pay
+#| fig-height: 6.5
+#| fig-width: 8
+plot_correlation(train, c(bill_cols, pay_amt_cols)) +
+  ggtitle("Bill and payment amounts")
+```
+
+```{r}
+#| label: corr-status
+#| fig-height: 4
+#| fig-width: 5.5
+plot_correlation(train, pay_cols) +
+  ggtitle("Repayment status")
+```
+
+```{r}
+#| label: corr-numbers
+bill_cor <- stats::cor(train[bill_cols])
+pay_cor <- stats::cor(train[pay_amt_cols])
+off_diag <- function(m) m[upper.tri(m)]
+```
+
+Monthly bill amounts are almost interchangeable (pairwise correlations
+`r sprintf("%.2f", min(off_diag(bill_cor)))` to `r sprintf("%.2f", max(off_diag(bill_cor)))`):
+a client's balance changes slowly. Monthly payments are only weakly related to
+each other (`r sprintf("%.2f", min(off_diag(pay_cor)))` to
+`r sprintf("%.2f", max(off_diag(pay_cor)))`), so each month carries more
+independent information. Repayment status is strongly correlated between
+neighbouring months and weaker further apart.
+
+## Utilisation
+
+```{r}
+#| label: utilisation
+#| fig-height: 3.4
+train_util <- dplyr::mutate(
+  train,
+  utilisation = cut(
+    bill_amt1 / limit_bal,
+    c(-Inf, 0, 0.1, 0.5, 0.9, 1, Inf),
+    labels = c("<= 0", "0-10%", "10-50%", "50-90%", "90-100%", "> 100%")
+  )
+)
+plot_default_rate(train_util, "utilisation", "Latest bill as a share of the credit limit") +
+  ggtitle("Clients over their limit default most often")
+util_rates <- default_rate_by(train_util, "utilisation")
+```
+
+## Findings that inform feature engineering
+
+```{r}
+#| label: finding-numbers
+status_rates <- default_rate_by(train, "pay_1")
+on_time <- with(status_rates, sum(defaults[segment <= 0]) / sum(n[segment <= 0]))
+late_1 <- status_rates$default_rate[status_rates$segment == 1]
+late_2plus <- with(status_rates, sum(defaults[segment >= 2]) / sum(n[segment >= 2]))
+delay_rates <- default_rate_by(train_delay, "months_delayed")
+limit_rates <- default_rate_by(train_bands, "limit_quintile")
+sex_rates <- default_rate_by(train, "sex")
+over_limit <- util_rates$default_rate[util_rates$segment == "> 100%"]
+low_util <- util_rates$default_rate[util_rates$segment == "0-10%"]
+```
+
+1. **Recent payment behaviour is the strongest signal.** Clients who were not
+   late last month default `r fmt_pct(on_time)` of the time; one month late,
+   `r fmt_pct(late_1)`; two or more months late, `r fmt_pct(late_2plus)`.
+   Repeated lateness compounds: clients never late in six months default
+   `r fmt_pct(delay_rates$default_rate[1])`, those late in all six
+   `r fmt_pct(delay_rates$default_rate[nrow(delay_rates)])`.
+   *Feature:* a count of months with a delay (status of 1 or more). The raw
+   status columns stay in as numbers because their order matters.
+
+2. **The six bill amounts are nearly duplicates of each other.** With
+   correlations of 0.80 or more, they add little beyond the latest value.
+   *Feature:* a bill trend (slope across the six months) and the latest bill as
+   a share of the limit summarise them better than the raw columns alone. For the
+   linear model, the penalty (glmnet) handles the remaining collinearity.
+
+3. **Being close to or over the credit limit matters more than the bill
+   size.** Clients whose latest bill exceeds their limit default
+   `r fmt_pct(over_limit)` of the time versus `r fmt_pct(low_util)` for
+   those using under 10%. Lower limits also go with higher risk (the two lowest
+   quintiles: `r fmt_pct(limit_rates$default_rate[1])` and
+   `r fmt_pct(limit_rates$default_rate[2])`; quintile 5:
+   `r fmt_pct(limit_rates$default_rate[5])`).
+   *Feature:* credit utilisation (bill divided by limit) for the latest month and
+   on average.
+
+4. **How much of the bill gets paid matters, and the ratio needs care.**
+   Payments are skewed with many zeros, and `r fmt_pct(mean(train$bill_amt1 <= 0))`
+   of latest bills are zero or negative. *Feature:* payment ratio (payment
+   divided by the previous bill), with zero or negative bills handled explicitly
+   so no infinite or missing values reach the model; for the linear model,
+   amounts are log transformed before normalising.
+
+5. **Demographics carry little signal on their own.** Default rates differ by
+   only a few points across sex (`r fmt_pct(sex_rates$default_rate[sex_rates$segment == "female"])`
+   female, `r fmt_pct(sex_rates$default_rate[sex_rates$segment == "male"])` male),
+   marital status and age, apart from the youngest band. The "other" education
+   group has an unusually low rate but is small. They stay in the model as
+   dummy variables, but because they are protected or sensitive attributes the
+   model card checks error rates by sex, age band and education.

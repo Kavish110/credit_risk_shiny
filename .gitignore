@@ -1,0 +1,24 @@
+# R / IDE
+.Rproj.user/
+.Rhistory
+.RData
+.Ruserdata
+.DS_Store
+*.Rproj
+
+# secrets
+.Renviron
+
+# data and model artefacts (rebuilt by targets::tar_make())
+data_raw/
+data/
+models/
+_targets/
+
+# quarto / test byproducts
+reports/*_files/
+reports/.quarto/
+/.quarto/
+tests/testthat/_snaps/**/*.new.*
+tests/testthat/_snaps/**/*.new.png
+coverage/*.html.lib/

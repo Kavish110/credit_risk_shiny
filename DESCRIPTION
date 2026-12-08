@@ -1,0 +1,72 @@
+Package: creditriskshiny
+Title: Credit Card Default Risk Scoring and Explanation App
+Version: 0.1.0
+Authors@R: 
+    person("Kavish", "Patel", email = "maintainer@example.com", role = c("aut", "cre"))
+Description: An end-to-end credit risk project on the UCI "Default of Credit
+    Card Clients" dataset. Includes data validation, feature engineering,
+    model tuning and calibration with tidymodels, cost-based threshold
+    selection, DALEX explanations, a targets pipeline, and a bslib Shiny app
+    (built with golem) that serves the pinned vetiver model.
+License: MIT + file LICENSE
+Depends:
+    R (>= 4.4)
+Imports:
+    arrow,
+    bsicons,
+    bslib,
+    bundle,
+    config,
+    DALEX,
+    DALEXtra,
+    dplyr,
+    ggplot2,
+    glmnet,
+    golem,
+    here,
+    janitor,
+    parsnip,
+    pins,
+    plotly,
+    pointblank,
+    probably,
+    ranger,
+    reactable,
+    readxl,
+    recipes,
+    rlang,
+    rsample,
+    scales,
+    shiny,
+    shinycssloaders,
+    shinyvalidate,
+    thematic,
+    tibble,
+    tidyr,
+    tune,
+    vetiver,
+    workflows,
+    xgboost,
+    yardstick
+Suggests:
+    covr,
+    dials,
+    future,
+    gt,
+    knitr,
+    lintr,
+    pkgload,
+    quarto,
+    rmarkdown,
+    shinytest2,
+    styler,
+    tarchetypes,
+    targets,
+    testthat (>= 3.0.0),
+    visNetwork,
+    withr
+Config/testthat/edition: 3
+Encoding: UTF-8
+LazyData: false
+Roxygen: list(markdown = TRUE)
+Config/roxygen2/version: 8.1.2

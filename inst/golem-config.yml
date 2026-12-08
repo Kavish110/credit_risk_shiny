@@ -1,0 +1,52 @@
+# Single source of truth for app settings, file locations and random seeds.
+# Read with project_config() (R/utils_config.R). Paths are relative to the
+# project root, which is here::here() unless CREDITRISK_ROOT is set.
+default:
+  golem_name: creditriskshiny
+  golem_version: 0.1.0
+  app_prod: no
+
+  data:
+    url: "https://archive.ics.uci.edu/static/public/350/default+of+credit+card+clients.zip"
+    raw_file: "default of credit card clients.xls"
+    target: default_next_month
+
+  paths:
+    data_raw: data_raw
+    data: data
+    models: models
+    reports: reports
+
+  # Every random step uses one of these seeds.
+  seeds:
+    split: 20240501
+    cv_folds: 20240502
+    tune_glmnet: 20240503
+    tune_rf: 20240504
+    tune_xgb: 20240505
+    calibration: 20240506
+    final_fit: 20240507
+    explain: 20240508
+
+  modeling:
+    train_prop: 0.8
+    cv_folds: 5
+    grid_size_rf: 20
+    grid_size_xgb: 30
+    grid_size_glmnet: 30
+    # Cost of a missed defaulter (false negative) relative to a false alarm
+    # (false positive). Used for threshold choice; adjustable in the app.
+    cost_ratio_fn_fp: 5
+    model_name: credit_default_model
+
+  explain:
+    n_permutations: 10
+    n_sample_importance: 3000
+    n_sample_profile: 500
+    n_top_features: 5
+
+production:
+  app_prod: yes
+
+dev:
+  golem_wd: !expr golem::pkg_path()

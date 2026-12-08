@@ -1,0 +1,80 @@
+skip_on_cran()
+skip_if_not(
+  dir.exists(creditriskshiny::project_path("models")),
+  "Pipeline artefacts missing: run targets::tar_make() first."
+)
+
+test_that("the app loads on the overview tab", {
+  app <- start_app("load")
+  withr::defer(app$stop())
+  app$wait_for_idle()
+  expect_equal(app$get_text("title"), "Credit default risk")
+  vals <- app$get_values(output = c("overview-n_clients", "overview-best_model"))$output
+  expect_equal(vals[["overview-n_clients"]], "30,000")
+  expect_equal(vals[["overview-best_model"]], "XGBoost")
+  logs <- as.data.frame(app$get_logs())
+  expect_false(any(logs$location == "chromote" & logs$level == "error"))
+})
+
+test_that("filtering on Explore updates the summary", {
+  app <- start_app("explore")
+  withr::defer(app$stop())
+  app$set_inputs(main_nav = "Explore")
+  app$wait_for_idle()
+  all_n <- app$get_value(output = "explore-n_selected")
+  expect_equal(all_n, "23,999")
+  app$set_inputs(`explore-sex` = "female")
+  app$wait_for_idle()
+  female_n <- as.numeric(gsub(",", "", app$get_value(output = "explore-n_selected")))
+  expect_gt(female_n, 10000)
+  expect_lt(female_n, 23999)
+  app$set_inputs(`explore-pay_1` = c("2", "3"))
+  app$wait_for_idle()
+  rate <- as.numeric(sub("%", "", app$get_value(output = "explore-rate_selected")))
+  expect_gt(rate, 50)
+  app$click("explore-reset")
+  app$wait_for_idle()
+  expect_equal(app$get_value(output = "explore-n_selected"), "23,999")
+})
+
+test_that("a single client can be scored and explained", {
+  app <- start_app("predict-single")
+  withr::defer(app$stop())
+  app$set_inputs(main_nav = "Predict")
+  app$wait_for_idle()
+  app$click("predict-score")
+  app$wait_for_value(output = "predict-explanation", ignore = list(NULL, ""), timeout = 30000)
+  html <- app$get_html("#predict-result")
+  expect_match(html, "Probability of default")
+  expect_match(html, "Approve|Flag for review")
+
+  app$set_inputs(`predict-age` = 10)
+  app$click("predict-score")
+  app$wait_for_idle()
+  expect_match(app$get_html("#predict-result"), "cannot be scored")
+})
+
+test_that("batch upload scores a good file and rejects a malformed one", {
+  app <- start_app("predict-batch")
+  withr::defer(app$stop())
+  app$set_inputs(main_nav = "Predict")
+  app$wait_for_idle()
+  app$run_js("document.querySelector('a[data-value=\"Batch scoring (CSV)\"]').click()")
+  app$wait_for_idle()
+
+  app$upload_file(`predict-upload` = fixture("batch_good.csv"))
+  app$wait_for_idle()
+  status <- app$get_html("#predict-batch_status")
+  expect_match(status, "4 clients scored")
+  expect_match(app$get_html("#predict-batch_download_ui"), "Download scored clients")
+  scored <- utils::read.csv(app$get_download("predict-download"))
+  expect_equal(nrow(scored), 4)
+  expect_true(all(scored$probability_default >= 0 & scored$probability_default <= 1))
+
+  app$upload_file(`predict-upload` = fixture("batch_malformed.csv"))
+  app$wait_for_idle()
+  status <- app$get_html("#predict-batch_status")
+  expect_match(status, "could not be scored")
+  expect_match(status, "Missing required column\\(s\\): pay_amt6")
+  expect_false(grepl("Download scored clients", app$get_html("#predict-batch_download_ui")))
+})

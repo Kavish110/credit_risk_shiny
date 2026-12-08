@@ -1,0 +1,3 @@
+main:
+  script: pipeline/_targets.R
+  store: _targets
